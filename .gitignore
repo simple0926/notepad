@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+*.swp
+
+# SwiftPM / Xcode
+MacPadDesignSystem/.build/
+MacPadDesignSystem/.swiftpm/
+
+# Node / Electron / Windows build artifacts (upload to GitHub Releases instead)
+Notepad-Windows/node_modules/
+Notepad-Windows/dist/
+Notepad-Windows/dist-win/
+
+# Packaged binaries & installers (upload to GitHub Releases instead)
+assets/deliverables/*.dmg
+assets/deliverables/*.app/
+assets/deliverables/*.exe
+assets/deliverables/*.zip
+assets/deliverables/*.blockmap
+assets/deliverables/*.yml

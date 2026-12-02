@@ -1,0 +1,1829 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MacPad++ — Mac 原生版 Notepad++ 交互原型</title>
+<style>
+  :root {
+    --bg-desktop: #e8ecf2;
+    --bg-desktop-accent: radial-gradient(circle at 20% 20%, #dce6f5 0%, #eef2f7 45%, #e2e8f0 100%);
+    --win-bg: #ffffff;
+    --win-border: rgba(0, 0, 0, 0.14);
+    --win-shadow: 0 24px 64px rgba(15, 23, 42, 0.18), 0 4px 16px rgba(15, 23, 42, 0.08);
+    --titlebar-bg: rgba(246, 247, 249, 0.94);
+    --tab-bg: transparent;
+    --tab-hover: rgba(0, 0, 0, 0.045);
+    --tab-active-bg: #ffffff;
+    --tab-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    --border-hairline: rgba(0, 0, 0, 0.09);
+    --text-primary: #1d1d1f;
+    --text-secondary: #6e6e73;
+    --text-muted: #98989d;
+    --gutter-bg: #fafbfc;
+    --gutter-text: #a1a1aa;
+    --active-line-bg: rgba(0, 122, 255, 0.055);
+    --accent: #007aff;
+    --accent-soft: rgba(0, 122, 255, 0.12);
+    --danger: #ff3b30;
+    --warning: #ff9500;
+    --success: #34c759;
+    --dirty-dot: #007aff;
+    --status-bg: #f6f7f9;
+    --overlay-bg: rgba(255, 255, 255, 0.96);
+    --input-bg: #ffffff;
+    --input-border: rgba(0, 0, 0, 0.16);
+    --sheet-backdrop: rgba(15, 23, 42, 0.28);
+    --match-bg: rgba(255, 214, 10, 0.45);
+    --match-current-bg: rgba(255, 149, 0, 0.65);
+    /* Syntax Light */
+    --syn-key: #0550ae;
+    --syn-str: #0a7b34;
+    --syn-num: #953800;
+    --syn-kw: #8250df;
+    --syn-com: #6e7781;
+    --syn-err: #cf222e;
+    --syn-warn: #b35900;
+  }
+
+  [data-theme="dark"] {
+    --bg-desktop: #111318;
+    --bg-desktop-accent: radial-gradient(circle at 20% 20%, #1c2230 0%, #13161d 55%, #0d0f14 100%);
+    --win-bg: #1e1f22;
+    --win-border: rgba(255, 255, 255, 0.12);
+    --win-shadow: 0 28px 72px rgba(0, 0, 0, 0.55), 0 4px 16px rgba(0, 0, 0, 0.35);
+    --titlebar-bg: rgba(38, 40, 46, 0.96);
+    --tab-hover: rgba(255, 255, 255, 0.06);
+    --tab-active-bg: #1e1f22;
+    --tab-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --border-hairline: rgba(255, 255, 255, 0.08);
+    --text-primary: #f5f5f7;
+    --text-secondary: #a1a1a6;
+    --text-muted: #6e6e73;
+    --gutter-bg: #1a1b1e;
+    --gutter-text: #5c5f66;
+    --active-line-bg: rgba(10, 132, 255, 0.12);
+    --accent: #0a84ff;
+    --accent-soft: rgba(10, 132, 255, 0.2);
+    --dirty-dot: #0a84ff;
+    --status-bg: #26282e;
+    --overlay-bg: rgba(40, 42, 48, 0.96);
+    --input-bg: #1a1b1e;
+    --input-border: rgba(255, 255, 255, 0.16);
+    --sheet-backdrop: rgba(0, 0, 0, 0.52);
+    --match-bg: rgba(255, 214, 10, 0.28);
+    --match-current-bg: rgba(255, 159, 10, 0.58);
+    /* Syntax Dark */
+    --syn-key: #79c0ff;
+    --syn-str: #7ee787;
+    --syn-num: #ffa657;
+    --syn-kw: #d2a8ff;
+    --syn-com: #8b949e;
+    --syn-err: #ff7b72;
+    --syn-warn: #f0b72f;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    background: var(--bg-desktop-accent);
+    color: var(--text-primary);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Prototype Shell Bar (for testing AC scenarios cleanly outside the native window) */
+  .proto-bar {
+    height: 36px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(15, 23, 42, 0.86);
+    color: #e2e8f0;
+    font-size: 12px;
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    gap: 10px;
+  }
+  .proto-bar-left, .proto-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .proto-badge {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 11px;
+  }
+  .proto-btn {
+    background: rgba(255,255,255,0.1);
+    color: #f1f5f9;
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 6px;
+    padding: 3px 9px;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .proto-btn:hover { background: rgba(255,255,255,0.2); }
+  .proto-btn.primary {
+    background: #007aff;
+    border-color: #007aff;
+    color: #fff;
+  }
+
+  /* Workspace Stage */
+  .stage {
+    height: calc(100vh - 36px);
+    padding: 18px 22px 22px;
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    align-items: stretch;
+  }
+
+  /* macOS Native Window */
+  .mac-window {
+    flex: 1;
+    max-width: 1180px;
+    min-width: 0;
+    background: var(--win-bg);
+    border: 1px solid var(--win-border);
+    border-radius: 12px;
+    box-shadow: var(--win-shadow);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .mac-window.restarting {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  .mac-window.drag-over::after {
+    content: "松开即可在新标签页秒开本地文本文件";
+    position: absolute;
+    inset: 38px 0 26px;
+    background: rgba(0, 122, 255, 0.14);
+    border: 2px dashed var(--accent);
+    border-radius: 8px;
+    margin: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+    z-index: 40;
+    backdrop-filter: blur(2px);
+  }
+
+  /* Top Unified Titlebar + Tab Bar (Height ~38px) */
+  .titlebar {
+    height: 38px;
+    background: var(--titlebar-bg);
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    padding: 0 10px 0 14px;
+    gap: 10px;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .traffic-lights {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-right: 4px;
+  }
+  .tl {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 0.5px solid rgba(0,0,0,0.15);
+  }
+  .tl.red { background: #ff5f57; }
+  .tl.yellow { background: #febc2e; }
+  .tl.green { background: #28c840; }
+
+  .tab-strip {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    height: 100%;
+    padding: 4px 0;
+    scrollbar-width: none;
+  }
+  .tab-strip::-webkit-scrollbar { display: none; }
+
+  .tab {
+    height: 28px;
+    min-width: 112px;
+    max-width: 210px;
+    padding: 0 8px 0 10px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    background: var(--tab-bg);
+    cursor: pointer;
+    position: relative;
+    transition: background 0.12s, color 0.12s;
+    flex-shrink: 0;
+  }
+  .tab:hover { background: var(--tab-hover); color: var(--text-primary); }
+  .tab.active {
+    background: var(--tab-active-bg);
+    color: var(--text-primary);
+    font-weight: 500;
+    box-shadow: var(--tab-active-shadow);
+  }
+  .tab-title {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tab-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--dirty-dot);
+    flex-shrink: 0;
+  }
+  .tab-dot.hidden { display: none; }
+  .tab-close {
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.12s, background 0.12s;
+  }
+  .tab:hover .tab-close, .tab.active .tab-close { opacity: 1; }
+  .tab-close:hover { background: rgba(128,128,128,0.2); color: var(--text-primary); }
+
+  .icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .icon-btn:hover { background: var(--tab-hover); color: var(--text-primary); }
+
+  /* Subtle Native Menu Actions on right of titlebar */
+  .titlebar-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    position: relative;
+  }
+  .menu-trigger {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .menu-trigger:hover {
+    background: var(--tab-hover);
+    color: var(--text-primary);
+  }
+
+  /* Dropdown Popover */
+  .popover {
+    position: absolute;
+    background: var(--overlay-bg);
+    border: 1px solid var(--win-border);
+    border-radius: 9px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    padding: 5px;
+    min-width: 196px;
+    z-index: 60;
+    backdrop-filter: blur(18px);
+    display: none;
+  }
+  .popover.open { display: block; }
+  .pop-item {
+    width: 100%;
+    text-align: left;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: 12px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .pop-item:hover { background: var(--accent); color: #fff; }
+  .pop-item:hover .pop-kbd { color: rgba(255,255,255,0.85); }
+  .pop-kbd { font-size: 11px; color: var(--text-muted); }
+  .pop-sep { height: 1px; background: var(--border-hairline); margin: 4px 6px; }
+
+  /* Large File / External Notice Banner */
+  .editor-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 14px;
+    font-size: 12px;
+    background: rgba(255, 149, 0, 0.12);
+    border-bottom: 1px solid rgba(255, 149, 0, 0.28);
+    color: var(--text-primary);
+  }
+  .editor-banner.show { display: flex; }
+
+  /* Editor Canvas Area */
+  .editor-shell {
+    flex: 1;
+    display: flex;
+    position: relative;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .gutter {
+    width: 52px;
+    background: var(--gutter-bg);
+    border-right: 1px solid var(--border-hairline);
+    padding: 12px 10px 12px 0;
+    text-align: right;
+    font-family: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px;
+    line-height: 21px;
+    color: var(--gutter-text);
+    overflow: hidden;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .gutter-line.active-ln {
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .canvas-wrap {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+    background: var(--win-bg);
+  }
+
+  .highlight-layer, .code-input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    padding: 12px 16px;
+    font-family: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+    font-size: 13px;
+    line-height: 21px;
+    tab-size: 2;
+    white-space: pre;
+    word-wrap: normal;
+    overflow: auto;
+    border: none;
+    outline: none;
+  }
+  .highlight-layer {
+    pointer-events: none;
+    color: var(--text-primary);
+    z-index: 1;
+  }
+  .code-input {
+    background: transparent;
+    color: transparent;
+    caret-color: var(--text-primary);
+    resize: none;
+    z-index: 2;
+  }
+  .code-input::selection {
+    background: rgba(0, 122, 255, 0.25);
+  }
+  .hl-line {
+    display: block;
+    min-height: 21px;
+  }
+  .hl-line.active-line {
+    background: var(--active-line-bg);
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+
+  .syn-key { color: var(--syn-key); }
+  .syn-str { color: var(--syn-str); }
+  .syn-num { color: var(--syn-num); }
+  .syn-kw  { color: var(--syn-kw); font-weight: 500; }
+  .syn-com { color: var(--syn-com); font-style: italic; }
+  .syn-err { color: var(--syn-err); font-weight: 600; }
+  .syn-warn { color: var(--syn-warn); font-weight: 600; }
+  mark.find-hit {
+    background: var(--match-bg);
+    color: inherit;
+    border-radius: 2px;
+  }
+  mark.find-hit.current {
+    background: var(--match-current-bg);
+    outline: 1px solid var(--warning);
+  }
+
+  /* PAGE-002 Floating Find & Replace Overlay */
+  .find-overlay {
+    position: absolute;
+    top: 10px;
+    right: 16px;
+    width: 430px;
+    background: var(--overlay-bg);
+    border: 1px solid var(--win-border);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+    padding: 8px 10px;
+    z-index: 25;
+    backdrop-filter: blur(18px);
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .find-overlay.open { display: flex; }
+  .find-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .find-input {
+    flex: 1;
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--input-border);
+    background: var(--input-bg);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-family: "SF Mono", ui-monospace, monospace;
+    outline: none;
+  }
+  .find-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .find-input.invalid { border-color: var(--danger); box-shadow: 0 0 0 2px rgba(255,59,48,0.2); }
+  .find-toggle {
+    height: 24px;
+    min-width: 26px;
+    padding: 0 5px;
+    border-radius: 5px;
+    border: 1px solid var(--border-hairline);
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-family: "SF Mono", ui-monospace, monospace;
+    cursor: pointer;
+  }
+  .find-toggle.on {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .find-count {
+    font-size: 11px;
+    color: var(--text-secondary);
+    min-width: 44px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .find-action {
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid var(--border-hairline);
+    background: var(--input-bg);
+    color: var(--text-primary);
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  .find-action:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  .find-action:disabled { opacity: 0.45; cursor: not-allowed; }
+  .find-error-msg {
+    font-size: 11px;
+    color: var(--danger);
+    display: none;
+  }
+  .find-error-msg.show { display: block; }
+
+  /* Cross-Tab Results Drawer */
+  .results-drawer {
+    height: 168px;
+    border-top: 1px solid var(--border-hairline);
+    background: var(--gutter-bg);
+    display: none;
+    flex-direction: column;
+    flex-shrink: 0;
+  }
+  .results-drawer.open { display: flex; }
+  .results-header {
+    height: 28px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-secondary);
+    border-bottom: 1px solid var(--border-hairline);
+  }
+  .results-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 8px;
+    font-family: "SF Mono", ui-monospace, monospace;
+    font-size: 12px;
+  }
+  .result-group-title {
+    font-family: -apple-system, sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    padding: 5px 6px 2px;
+  }
+  .result-item {
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    display: flex;
+    gap: 10px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .result-item:hover { background: var(--accent-soft); color: var(--text-primary); }
+  .result-ln { color: var(--accent); min-width: 34px; text-align: right; }
+
+  /* Bottom Compact Status Bar (Height 26px) */
+  .statusbar {
+    height: 26px;
+    background: var(--status-bg);
+    border-top: 1px solid var(--border-hairline);
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .status-left, .status-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .status-pill {
+    position: relative;
+    padding: 2px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    font-size: 11.5px;
+  }
+  .status-pill:hover { background: var(--tab-hover); color: var(--text-primary); }
+  .snapshot-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--success);
+    font-size: 11px;
+  }
+
+  /* macOS Native Sheet / Alert Backdrop (PAGE-003 & PAGE-004) */
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--sheet-backdrop);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 80;
+    backdrop-filter: blur(2px);
+  }
+  .sheet-backdrop.open { display: flex; }
+  .mac-sheet {
+    width: 340px;
+    background: var(--overlay-bg);
+    border: 1px solid var(--win-border);
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.28);
+    padding: 20px 20px 16px;
+    text-align: center;
+  }
+  .sheet-icon {
+    width: 44px;
+    height: 44px;
+    margin: 0 auto 10px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22px;
+  }
+  .sheet-title {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 0 0 6px;
+    color: var(--text-primary);
+  }
+  .sheet-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin: 0 0 16px;
+  }
+  .sheet-buttons {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+  .mac-btn {
+    flex: 1;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid var(--input-border);
+    background: var(--input-bg);
+    color: var(--text-primary);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .mac-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .mac-btn.danger {
+    color: var(--danger);
+  }
+
+  /* Toast */
+  .toast {
+    position: absolute;
+    bottom: 38px;
+    left: 50%;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(29, 29, 31, 0.9);
+    color: #fff;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+    z-index: 90;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* Collapsible Embedded Developer & Acceptance Guide Drawer (business-prototype-design standard) */
+  .spec-drawer {
+    width: 340px;
+    background: var(--win-bg);
+    border: 1px solid var(--win-border);
+    border-radius: 12px;
+    box-shadow: var(--win-shadow);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .spec-drawer.open { display: flex; }
+  .spec-header {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--titlebar-bg);
+  }
+  .spec-header h3 { margin: 0; font-size: 13px; }
+  .spec-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+  }
+  .spec-body h4 {
+    margin: 12px 0 6px;
+    font-size: 12px;
+    color: var(--text-primary);
+  }
+  .ac-card {
+    padding: 7px 9px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 8px;
+    margin-bottom: 6px;
+    background: var(--gutter-bg);
+  }
+  .ac-card strong { color: var(--accent); }
+</style>
+</head>
+<body>
+
+  <!-- Prototype Harness Top Bar (Non-App Simulation Controls) -->
+  <div class="proto-bar">
+    <div class="proto-bar-left">
+      <span class="proto-badge">MacPad++ 原型 v0.1-p0</span>
+      <span>按 <code>prototype-spec.md</code> 构建 · 可直接测试 AC-001 ~ AC-009</span>
+    </div>
+    <div class="proto-bar-right">
+      <button class="proto-btn primary" id="btnSimQuit" title="AC-001: 模拟 Cmd+Q 静默落盘退出并秒级重启恢复">模拟 Cmd+Q 重启恢复</button>
+      <button class="proto-btn" id="btnSimExt" title="AC-008: 模拟外部程序修改当前磁盘文件">模拟外部改文件</button>
+      <button class="proto-btn" id="btnTheme" title="AC-009: 切换浅色/深色主题">切换深/浅色</button>
+      <button class="proto-btn" id="btnSpecDrawer">规格与验收清单</button>
+    </div>
+  </div>
+
+  <!-- Main Stage -->
+  <div class="stage">
+    <!-- PAGE-001: macOS Native Window -->
+    <main class="mac-window" id="macWindow" aria-label="MacPad++ 主编辑窗口">
+      <!-- Top Unified Titlebar + Tab Bar -->
+      <header class="titlebar">
+        <div class="traffic-lights" aria-hidden="true">
+          <span class="tl red"></span>
+          <span class="tl yellow"></span>
+          <span class="tl green"></span>
+        </div>
+
+        <div class="tab-strip" id="tabStrip" role="tablist"></div>
+        <button class="icon-btn" id="btnNewTab" title="新建标签页 (Cmd+N)">+</button>
+
+        <div class="titlebar-actions">
+          <button class="menu-trigger" id="btnFindOpen" title="查找与替换 (Cmd+F)">查找</button>
+          <button class="menu-trigger" id="btnLineMenu" title="行处理操作 (REQ-009)">行操作 ▾</button>
+          <button class="menu-trigger" id="btnFileMenu" title="打开/保存/导入">文件 ▾</button>
+
+          <!-- Line Operations Popover -->
+          <div class="popover" id="popLine" style="top:32px; right:52px;">
+            <button class="pop-item" data-line-op="dedupe"><span>去除重复行</span><span class="pop-kbd">可 Cmd+Z</span></button>
+            <button class="pop-item" data-line-op="rmEmpty"><span>删除空行</span><span class="pop-kbd">可 Cmd+Z</span></button>
+            <div class="pop-sep"></div>
+            <button class="pop-item" data-line-op="sortAsc"><span>行升序排列 (A→Z)</span></button>
+            <button class="pop-item" data-line-op="sortDesc"><span>行降序排列 (Z→A)</span></button>
+          </div>
+
+          <!-- File Menu Popover -->
+          <div class="popover" id="popFile" style="top:32px; right:0;">
+            <button class="pop-item" id="actNew"><span>新建标签页</span><span class="pop-kbd">⌘N</span></button>
+            <button class="pop-item" id="actOpenLocal"><span>打开本地文件…</span><span class="pop-kbd">⌘O</span></button>
+            <button class="pop-item" id="actSave"><span>保存</span><span class="pop-kbd">⌘S</span></button>
+            <div class="pop-sep"></div>
+            <button class="pop-item" id="actResetDemo"><span>重置演示示例标签</span></button>
+          </div>
+          <input type="file" id="hiddenFileInput" style="display:none" accept=".txt,.json,.sql,.log,.md,.xml,.yaml,.yml,.csv,.js,.py,.swift,.sh" />
+        </div>
+      </header>
+
+      <!-- Large File / Status Banner -->
+      <div class="editor-banner" id="editorBanner">
+        <span id="bannerText"></span>
+        <button class="find-action" id="btnCloseBanner">知道了</button>
+      </div>
+
+      <!-- Editor Canvas + PAGE-002 Find Overlay -->
+      <section class="editor-shell">
+        <div class="gutter" id="gutter" aria-hidden="true"></div>
+        <div class="canvas-wrap">
+          <pre class="highlight-layer" id="highlightLayer" aria-hidden="true"></pre>
+          <textarea class="code-input" id="codeInput" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="直接开始输入，或把本地 .txt / .json / .log 文件拖到这里…"></textarea>
+        </div>
+
+        <!-- PAGE-002 Floating Find & Replace Overlay -->
+        <aside class="find-overlay" id="findOverlay" aria-label="查找与替换">
+          <div class="find-row">
+            <input class="find-input" id="findInput" placeholder="查找内容…" />
+            <button class="find-toggle" id="togCase" title="区分大小写">Aa</button>
+            <button class="find-toggle" id="togWord" title="整词匹配">W</button>
+            <button class="find-toggle" id="togRegex" title="正则表达式">.*</button>
+            <span class="find-count" id="findCount">0/0</span>
+            <button class="find-action" id="btnPrevHit" title="上一个">↑</button>
+            <button class="find-action" id="btnNextHit" title="下一个">↓</button>
+            <button class="icon-btn" id="btnCloseFind" title="关闭 (Esc)" style="width:22px;height:22px;font-size:13px;">×</button>
+          </div>
+          <div class="find-error-msg" id="findErrorMsg"></div>
+          <div class="find-row">
+            <input class="find-input" id="replaceInput" placeholder="替换为…" />
+            <button class="find-action" id="btnReplaceOne">替换</button>
+            <button class="find-action" id="btnReplaceAll">全部替换</button>
+            <button class="find-action" id="btnFindAllTabs" title="跨所有已打开标签页查找 (Cmd+Shift+F)">跨标签查</button>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Cross-Tab Search Results Panel -->
+      <section class="results-drawer" id="resultsDrawer">
+        <div class="results-header">
+          <span id="resultsSummary">跨标签查找结果</span>
+          <button class="icon-btn" id="btnCloseResults" style="width:20px;height:20px;font-size:13px;">×</button>
+        </div>
+        <div class="results-body" id="resultsBody"></div>
+      </section>
+
+      <!-- Bottom Compact Status Bar -->
+      <footer class="statusbar">
+        <div class="status-left">
+          <span id="statCursor">Ln 1, Col 1</span>
+          <span id="statCounts">0 行 · 0 字符</span>
+          <span class="snapshot-indicator" id="statSnapshot">● 快照已本地保存</span>
+        </div>
+        <div class="status-right">
+          <div style="position:relative;">
+            <button class="status-pill" id="btnLangPick">Plain Text</button>
+            <div class="popover" id="popLang" style="bottom:28px; right:0; min-width:130px;">
+              <button class="pop-item" data-lang="Plain Text">Plain Text</button>
+              <button class="pop-item" data-lang="JSON">JSON</button>
+              <button class="pop-item" data-lang="SQL">SQL</button>
+              <button class="pop-item" data-lang="Log">Log</button>
+              <button class="pop-item" data-lang="Markdown">Markdown</button>
+            </div>
+          </div>
+          <button class="status-pill" id="btnEolPick" title="点击切换换行符">LF</button>
+          <div style="position:relative;">
+            <button class="status-pill" id="btnEncPick">UTF-8</button>
+            <div class="popover" id="popEnc" style="bottom:28px; right:0; min-width:165px;">
+              <button class="pop-item" data-enc="UTF-8"><span>UTF-8</span><span class="pop-kbd">默认</span></button>
+              <button class="pop-item" data-enc="GB18030 (GBK)"><span>GB18030 (GBK)</span><span class="pop-kbd">防乱码</span></button>
+              <button class="pop-item" data-enc="UTF-16"><span>UTF-16</span></button>
+            </div>
+          </div>
+        </div>
+      </footer>
+
+      <!-- PAGE-003: Unsaved Tab Close Confirmation Sheet -->
+      <div class="sheet-backdrop" id="sheetClose">
+        <div class="mac-sheet" role="dialog" aria-modal="true">
+          <div class="sheet-icon">📄</div>
+          <h4 class="sheet-title" id="sheetCloseTitle">是否保存对“new 1”的更改？</h4>
+          <p class="sheet-desc">你正在手动关闭一个未保存的标签页。如果不保存，该标签页的草稿快照将被清除。<br/>（提示：直接 Cmd+Q 退出 App 不会弹窗，下次启动自动恢复）</p>
+          <div class="sheet-buttons">
+            <button class="mac-btn danger" id="btnSheetDiscard">不保存</button>
+            <button class="mac-btn" id="btnSheetCancel">取消</button>
+            <button class="mac-btn primary" id="btnSheetSave">保存</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PAGE-004: External File Change Alert -->
+      <div class="sheet-backdrop" id="sheetExternal">
+        <div class="mac-sheet" role="dialog" aria-modal="true">
+          <div class="sheet-icon" style="background:rgba(255,149,0,0.16);color:#ff9500;">⚠️</div>
+          <h4 class="sheet-title" id="sheetExtTitle">文件已在外部被修改</h4>
+          <p class="sheet-desc" id="sheetExtDesc">检测到磁盘上的原文件已被其他程序更新。是否重新加载磁盘最新版本？（重新加载将覆盖当前未保存修改）</p>
+          <div class="sheet-buttons">
+            <button class="mac-btn" id="btnExtKeep">保留当前</button>
+            <button class="mac-btn primary" id="btnExtReload">重新加载</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </main>
+
+    <!-- Collapsible Spec & AC Guide Drawer -->
+    <aside class="spec-drawer" id="specDrawer">
+      <div class="spec-header">
+        <h3>📋 规格与验收指南 (v0.1-p0)</h3>
+        <button class="icon-btn" id="btnCloseSpec" style="width:22px;height:22px;">×</button>
+      </div>
+      <div class="spec-body">
+        <p>本原型严格按 <code>requirements-analysis.md</code> 与 <code>prototype-spec.md</code> 的 5 项 P0（11 条 REQ）构建，可直接用于同事评审与验收走查：</p>
+        <h4>可实测验收项（AC-001 ~ AC-009）</h4>
+        <div class="ac-card"><strong>AC-001 无痛退出恢复</strong>：随便编辑或点 <code>+</code> 新建标签，点顶部蓝色「模拟 Cmd+Q 重启恢复」，零弹窗且内容原样回来。</div>
+        <div class="ac-card"><strong>AC-002 单标签关闭确认</strong>：点空白标签 <code>×</code> 直接关；点有内容的未保存标签 <code>×</code> 弹出 <code>PAGE-003</code> 三选一。</div>
+        <div class="ac-card"><strong>AC-003 拖入秒开与高亮</strong>：把电脑上的 <code>.txt/.json/.log</code> 拖进窗口，或点击右下角语言菜单切换高亮。</div>
+        <div class="ac-card"><strong>AC-004 正则查找与报错</strong>：按 <code>Cmd+F</code> 开启 <code>.*</code>，输入合法正则如 <code>ERROR|WARN</code>；输入非法正则如 <code>[abc</code> 看红框防崩溃。</div>
+        <div class="ac-card"><strong>AC-005 跨标签查找</strong>：在查找浮层点「跨标签查」，底部列出所有标签命中行，点击即跳转。</div>
+        <div class="ac-card"><strong>AC-006 GBK 防乱码</strong>：切到 <code>windows-export.txt</code>（故意展示乱码），点右下角编码切换为 <code>GB18030 (GBK)</code> 秒恢复正常中文！</div>
+        <div class="ac-card"><strong>AC-007 行清洗+撤销</strong>：切到 <code>new 1</code>，点右上角「行操作 ▾」试去重/去空行/排序，按 <code>Cmd+Z</code> 可一步撤回。</div>
+        <div class="ac-card"><strong>AC-008 外部修改冲突</strong>：在已保存文件标签上点顶部「模拟外部改文件」，触发 <code>PAGE-004</code>。</div>
+        <div class="ac-card"><strong>AC-009 原生极简视觉</strong>：点顶部「切换深/浅色」验证 Apple HIG 极简布局与配色适配。</div>
+      </div>
+    </aside>
+  </div>
+
+<script>
+(() => {
+  const STORAGE_KEY = "macpad_plus_session_v1";
+
+  const GBK_GARBLED = "ÏîÄ¿Ãû³Æ£º2026Q4 ²ÆÎñ±¨ÏúÊý¾Ýµ¼³ö\n×´Ì¬£ºÒÑÍ¨¹ýÉóºË\n±¸×¢£ºWindows ÏÂ Excel µ¼³öµÄ GBK ±àÂëÎÄ¼þ£¬ÔÚ Mac ÉÏÄ¬ÈÏ UTF-8 ´ò¿ª»áÂÒÂë¡£\nÇëµã»÷ÓÒÏÂ½Ç¡¾UTF-8¡¿ÇÐ»»Îª¡¾GB18030 (GBK)¡¿²é¿´Õý³£ÖÐÎÄ£¡";
+  const GBK_DECODED = "项目名称：2026Q4 财务报销数据导出\n状态：已通过审核\n备注：Windows 下 Excel 导出的 GBK 编码文件，在 Mac 上默认 UTF-8 打开会乱码。\n请点击右下角【UTF-8】切换为【GB18030 (GBK)】查看正常中文！";
+
+  function createDefaultTabs() {
+    return [
+      {
+        id: "tab-1",
+        title: "new 1",
+        filePath: null,
+        state: "unsaved_draft", // STATE-002
+        language: "Plain Text",
+        encoding: "UTF-8",
+        eol: "LF",
+        content: [
+          "# 临时粘贴的接口排查清单（无需保存，Cmd+Q 重启不丢）",
+          "user_1001",
+          "user_1003",
+          "",
+          "user_1001",
+          "user_1002",
+          "",
+          "user_1003",
+          "提示：点右上角【行操作 ▾】试试「去除重复行 / 删除空行 / 排序」，并按 Cmd+Z 撤销！"
+        ].join("\n"),
+        undoStack: [],
+        cursor: 0
+      },
+      {
+        id: "tab-2",
+        title: "gateway.log",
+        filePath: "/Users/colleague/logs/gateway.log",
+        state: "file_clean", // STATE-003
+        language: "Log",
+        encoding: "UTF-8",
+        eol: "LF",
+        content: [
+          "2026-12-02 10:12:01.124 INFO  [gateway] Server started on :8080",
+          "2026-12-02 10:12:04.510 INFO  [auth] Token verified user_1001",
+          "2026-12-02 10:12:08.902 WARN  [proxy] Upstream latency 842ms > 500ms",
+          "2026-12-02 10:12:11.003 ERROR [db] Connection pool exhausted (active=50)",
+          "2026-12-02 10:12:11.419 ERROR [gateway] 503 Service Unavailable /api/v1/orders",
+          "2026-12-02 10:12:15.200 INFO  [db] Pool recovered, active=12"
+        ].join("\n"),
+        undoStack: [],
+        cursor: 0
+      },
+      {
+        id: "tab-3",
+        title: "config.json",
+        filePath: "/Users/colleague/projects/config.json",
+        state: "file_clean",
+        language: "JSON",
+        encoding: "UTF-8",
+        eol: "LF",
+        content: JSON.stringify({
+          app: "MacPad++",
+          version: "0.1-p0",
+          autoSnapshotMs: 500,
+          restoreUnsavedOnLaunch: true,
+          targetUsers: ["Windows-to-Mac", "Notepad++ 老用户"],
+          excludedFeatures: ["FTP", "Plugins", "Macros"]
+        }, null, 2),
+        undoStack: [],
+        cursor: 0
+      },
+      {
+        id: "tab-4",
+        title: "windows-export.txt",
+        filePath: "/Users/colleague/Downloads/windows-export.txt",
+        state: "file_clean",
+        language: "Plain Text",
+        encoding: "UTF-8",
+        eol: "CRLF",
+        isGbkDemo: true,
+        content: GBK_GARBLED,
+        undoStack: [],
+        cursor: 0
+      }
+    ];
+  }
+
+  let state = {
+    tabs: [],
+    activeId: null,
+    nextNewNum: 2,
+    findOpen: false,
+    findCase: false,
+    findWord: false,
+    findRegex: false,
+    hits: [],
+    currentHitIdx: -1,
+    pendingCloseId: null
+  };
+
+  // DOM refs
+  const macWindow = document.getElementById("macWindow");
+  const tabStrip = document.getElementById("tabStrip");
+  const gutter = document.getElementById("gutter");
+  const highlightLayer = document.getElementById("highlightLayer");
+  const codeInput = document.getElementById("codeInput");
+  const statCursor = document.getElementById("statCursor");
+  const statCounts = document.getElementById("statCounts");
+  const statSnapshot = document.getElementById("statSnapshot");
+  const btnLangPick = document.getElementById("btnLangPick");
+  const btnEolPick = document.getElementById("btnEolPick");
+  const btnEncPick = document.getElementById("btnEncPick");
+  const findOverlay = document.getElementById("findOverlay");
+  const findInput = document.getElementById("findInput");
+  const replaceInput = document.getElementById("replaceInput");
+  const findCount = document.getElementById("findCount");
+  const findErrorMsg = document.getElementById("findErrorMsg");
+  const resultsDrawer = document.getElementById("resultsDrawer");
+  const resultsBody = document.getElementById("resultsBody");
+  const resultsSummary = document.getElementById("resultsSummary");
+  const sheetClose = document.getElementById("sheetClose");
+  const sheetExternal = document.getElementById("sheetExternal");
+  const toastEl = document.getElementById("toast");
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+  }
+
+  let saveTimer = null;
+  function persistSession(immediate = false) {
+    const doSave = () => {
+      try {
+        const payload = {
+          tabs: state.tabs.map(t => ({ ...t, undoStack: [] })),
+          activeId: state.activeId,
+          nextNewNum: state.nextNewNum
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        statSnapshot.textContent = "● 快照已本地保存";
+      } catch (e) {
+        statSnapshot.textContent = "● 快照受限";
+      }
+    };
+    if (immediate) {
+      clearTimeout(saveTimer);
+      doSave();
+    } else {
+      statSnapshot.textContent = "○ 正在写入快照…";
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(doSave, 500);
+    }
+  }
+
+  function loadSession() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.tabs) && parsed.tabs.length > 0) {
+          state.tabs = parsed.tabs.map(t => ({ ...t, undoStack: [] }));
+          state.activeId = parsed.activeId || state.tabs[0].id;
+          state.nextNewNum = parsed.nextNewNum || 2;
+          return;
+        }
+      }
+    } catch (_) {}
+    state.tabs = createDefaultTabs();
+    state.activeId = state.tabs[0].id;
+    state.nextNewNum = 2;
+    persistSession(true);
+  }
+
+  function getActiveTab() {
+    return state.tabs.find(t => t.id === state.activeId) || state.tabs[0];
+  }
+
+  function isDirtyState(s) {
+    return s === "unsaved_draft" || s === "file_dirty";
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function highlightLineSyntax(line, lang) {
+    let html = escapeHtml(line);
+    if (lang === "JSON") {
+      html = html
+        .replace(/(&quot;|")([^"]+)(&quot;|")\s*:/g, '<span class="syn-key">"$2"</span>:')
+        .replace(/:\s*(&quot;|")([^"]*)(&quot;|")/g, ': <span class="syn-str">"$2"</span>')
+        .replace(/\b(true|false|null)\b/g, '<span class="syn-kw">$1</span>')
+        .replace(/:\s*(-?\d+(?:\.\d+)?)/g, ': <span class="syn-num">$1</span>');
+    } else if (lang === "Log") {
+      html = html
+        .replace(/^(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(?:\.\d+)?)/, '<span class="syn-com">$1</span>')
+        .replace(/\b(ERROR|FATAL)\b/g, '<span class="syn-err">$1</span>')
+        .replace(/\b(WARN|WARNING)\b/g, '<span class="syn-warn">$1</span>')
+        .replace(/\b(INFO|DEBUG)\b/g, '<span class="syn-key">$1</span>');
+    } else if (lang === "SQL") {
+      html = html
+        .replace(/\b(SELECT|FROM|WHERE|JOIN|LEFT|INNER|ON|GROUP BY|ORDER BY|LIMIT|INSERT|INTO|UPDATE|DELETE|AND|OR|AS)\b/gi, '<span class="syn-kw">$1</span>')
+        .replace(/'([^']*)'/g, '<span class="syn-str">\'$1\'</span>')
+        .replace(/(--.*)$/g, '<span class="syn-com">$1</span>');
+    } else if (lang === "Markdown") {
+      html = html
+        .replace(/^(#{1,6}\s+.*)$/, '<span class="syn-key">$1</span>')
+        .replace(/`([^`]+)`/g, '<span class="syn-str">`$1`</span>');
+    }
+    return html;
+  }
+
+  function buildSearchRegex(query) {
+    if (!query) return null;
+    let pattern = state.findRegex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (state.findWord) pattern = `\\b${pattern}\\b`;
+    const flags = state.findCase ? "g" : "gi";
+    return new RegExp(pattern, flags);
+  }
+
+  function computeFindHits() {
+    const tab = getActiveTab();
+    const q = findInput.value;
+    state.hits = [];
+    findInput.classList.remove("invalid");
+    findErrorMsg.classList.remove("show");
+    document.getElementById("btnPrevHit").disabled = false;
+    document.getElementById("btnNextHit").disabled = false;
+    document.getElementById("btnReplaceOne").disabled = false;
+    document.getElementById("btnReplaceAll").disabled = false;
+
+    if (!state.findOpen || !q) {
+      findCount.textContent = "0/0";
+      state.currentHitIdx = -1;
+      return;
+    }
+
+    let regex;
+    try {
+      regex = buildSearchRegex(q);
+    } catch (err) {
+      findInput.classList.add("invalid");
+      findErrorMsg.textContent = "正则表达式语法错误：" + err.message;
+      findErrorMsg.classList.add("show");
+      findCount.textContent = "Err";
+      document.getElementById("btnPrevHit").disabled = true;
+      document.getElementById("btnNextHit").disabled = true;
+      document.getElementById("btnReplaceOne").disabled = true;
+      document.getElementById("btnReplaceAll").disabled = true;
+      return;
+    }
+
+    let m;
+    while ((m = regex.exec(tab.content)) !== null) {
+      if (m[0].length === 0) {
+        regex.lastIndex++;
+        continue;
+      }
+      state.hits.push({ start: m.index, end: m.index + m[0].length });
+    }
+    if (state.hits.length === 0) {
+      state.currentHitIdx = -1;
+      findCount.textContent = "0/0";
+    } else {
+      if (state.currentHitIdx < 0 || state.currentHitIdx >= state.hits.length) {
+        state.currentHitIdx = 0;
+      }
+      findCount.textContent = `${state.currentHitIdx + 1}/${state.hits.length}`;
+    }
+  }
+
+  function renderTabs() {
+    tabStrip.innerHTML = "";
+    state.tabs.forEach(tab => {
+      const el = document.createElement("div");
+      el.className = "tab" + (tab.id === state.activeId ? " active" : "");
+      el.setAttribute("role", "tab");
+      el.title = tab.filePath || `${tab.title}（未保存草稿）`;
+
+      const dot = document.createElement("span");
+      dot.className = "tab-dot" + (isDirtyState(tab.state) ? "" : " hidden");
+
+      const title = document.createElement("span");
+      title.className = "tab-title";
+      title.textContent = tab.title;
+
+      const close = document.createElement("button");
+      close.className = "tab-close";
+      close.textContent = "×";
+      close.title = "关闭标签页 (Cmd+W)";
+      close.addEventListener("click", e => {
+        e.stopPropagation();
+        requestCloseTab(tab.id);
+      });
+
+      el.append(dot, title, close);
+      el.addEventListener("click", () => switchTab(tab.id));
+      tabStrip.appendChild(el);
+    });
+  }
+
+  function getActiveLineIndex() {
+    const pos = codeInput.selectionStart || 0;
+    return codeInput.value.slice(0, pos).split("\n").length - 1;
+  }
+
+  function renderEditor() {
+    const tab = getActiveTab();
+    if (codeInput.value !== tab.content) {
+      codeInput.value = tab.content;
+    }
+    computeFindHits();
+
+    const lines = tab.content.split("\n");
+    const activeLn = getActiveLineIndex();
+
+    // Gutter
+    gutter.innerHTML = lines
+      .map((_, i) => `<div class="gutter-line${i === activeLn ? " active-ln" : ""}">${i + 1}</div>`)
+      .join("");
+
+    // Highlight layer (with search hits if open)
+    let hitSetByLine = null;
+    if (state.findOpen && state.hits.length > 0) {
+      hitSetByLine = new Map();
+      let offset = 0;
+      lines.forEach((ln, idx) => {
+        const lineStart = offset;
+        const lineEnd = offset + ln.length;
+        const lineHits = [];
+        state.hits.forEach((h, hIdx) => {
+          if (h.end > lineStart && h.start < lineEnd) {
+            lineHits.push({
+              s: Math.max(0, h.start - lineStart),
+              e: Math.min(ln.length, h.end - lineStart),
+              current: hIdx === state.currentHitIdx
+            });
+          }
+        });
+        if (lineHits.length) hitSetByLine.set(idx, lineHits);
+        offset = lineEnd + 1;
+      });
+    }
+
+    highlightLayer.innerHTML = lines.map((ln, idx) => {
+      let inner;
+      if (hitSetByLine && hitSetByLine.has(idx)) {
+        const segs = hitSetByLine.get(idx);
+        let cur = 0;
+        let out = "";
+        segs.forEach(sg => {
+          out += escapeHtml(ln.slice(cur, sg.s));
+          out += `<mark class="find-hit${sg.current ? " current" : ""}">${escapeHtml(ln.slice(sg.s, sg.e))}</mark>`;
+          cur = sg.e;
+        });
+        out += escapeHtml(ln.slice(cur));
+        inner = out || "&nbsp;";
+      } else {
+        inner = highlightLineSyntax(ln, tab.language) || "&nbsp;";
+      }
+      return `<span class="hl-line${idx === activeLn ? " active-line" : ""}">${inner}</span>`;
+    }).join("");
+
+    // Status bar
+    btnLangPick.textContent = tab.language;
+    btnEolPick.textContent = tab.eol;
+    btnEncPick.textContent = tab.encoding;
+    updateCursorStats();
+  }
+
+  function updateCursorStats() {
+    const tab = getActiveTab();
+    const pos = codeInput.selectionStart || 0;
+    const before = tab.content.slice(0, pos);
+    const linesBefore = before.split("\n");
+    const ln = linesBefore.length;
+    const col = linesBefore[linesBefore.length - 1].length + 1;
+    const totalLines = tab.content.split("\n").length;
+    statCursor.textContent = `Ln ${ln}, Col ${col}`;
+    statCounts.textContent = `${totalLines} 行 · ${tab.content.length} 字符`;
+  }
+
+  function switchTab(id) {
+    const cur = getActiveTab();
+    if (cur) cur.cursor = codeInput.selectionStart || 0;
+    state.activeId = id;
+    const next = getActiveTab();
+    codeInput.value = next.content;
+    renderTabs();
+    renderEditor();
+    codeInput.focus();
+    codeInput.setSelectionRange(next.cursor || 0, next.cursor || 0);
+    persistSession();
+  }
+
+  function createNewTab() {
+    const num = state.nextNewNum++;
+    const tab = {
+      id: "tab-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
+      title: `new ${num}`,
+      filePath: null,
+      state: "unsaved_empty", // STATE-001
+      language: "Plain Text",
+      encoding: "UTF-8",
+      eol: "LF",
+      content: "",
+      undoStack: [],
+      cursor: 0
+    };
+    state.tabs.push(tab);
+    switchTab(tab.id);
+  }
+
+  function requestCloseTab(id) {
+    const tab = state.tabs.find(t => t.id === id);
+    if (!tab) return;
+    if (isDirtyState(tab.state) && tab.content.length > 0) {
+      state.pendingCloseId = id;
+      document.getElementById("sheetCloseTitle").textContent = `是否保存对“${tab.title}”的更改？`;
+      sheetClose.classList.add("open");
+    } else {
+      actuallyCloseTab(id);
+    }
+  }
+
+  function actuallyCloseTab(id) {
+    const idx = state.tabs.findIndex(t => t.id === id);
+    if (idx === -1) return;
+    state.tabs.splice(idx, 1);
+    if (state.tabs.length === 0) {
+      createNewTab();
+      return;
+    }
+    if (state.activeId === id) {
+      const next = state.tabs[Math.max(0, idx - 1)];
+      state.activeId = next.id;
+    }
+    renderTabs();
+    renderEditor();
+    persistSession(true);
+  }
+
+  function saveActiveTab() {
+    const tab = getActiveTab();
+    if (!tab.filePath) {
+      const name = prompt("首次保存 — 请输入文件名（模拟 macOS 保存弹窗）：", tab.title.endsWith(".txt") ? tab.title : `${tab.title}.txt`);
+      if (!name) return false;
+      tab.title = name;
+      tab.filePath = `/Users/colleague/Documents/${name}`;
+      tab.language = detectLang(name);
+    }
+    tab.state = "file_clean";
+    renderTabs();
+    renderEditor();
+    persistSession(true);
+    showToast(`已保存至 ${tab.filePath}`);
+    return true;
+  }
+
+  function detectLang(filename) {
+    const ext = (filename.split(".").pop() || "").toLowerCase();
+    if (ext === "json") return "JSON";
+    if (ext === "sql") return "SQL";
+    if (ext === "log") return "Log";
+    if (ext === "md") return "Markdown";
+    return "Plain Text";
+  }
+
+  function openExternalFileObj(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || "");
+      const tab = {
+        id: "tab-" + Date.now(),
+        title: file.name,
+        filePath: `/Users/colleague/Desktop/${file.name}`,
+        state: "file_clean",
+        language: file.size > 20 * 1024 * 1024 ? "Plain Text" : detectLang(file.name),
+        encoding: "UTF-8",
+        eol: text.includes("\r\n") ? "CRLF" : "LF",
+        content: text,
+        undoStack: [],
+        cursor: 0
+      };
+      state.tabs.push(tab);
+      switchTab(tab.id);
+      if (file.size > 20 * 1024 * 1024) {
+        document.getElementById("bannerText").textContent = "大文件 (>20MB) 已自动切换纯文本模式以保证流畅";
+        document.getElementById("editorBanner").classList.add("show");
+      }
+      showToast(`已打开 ${file.name}`);
+    };
+    reader.readAsText(file, "UTF-8");
+  }
+
+  function applyContentMutation(newContent, toastMsg) {
+    const tab = getActiveTab();
+    if (newContent === tab.content) return;
+    tab.undoStack.push(tab.content);
+    tab.content = newContent;
+    tab.state = tab.filePath ? "file_dirty" : (newContent.length > 0 ? "unsaved_draft" : "unsaved_empty");
+    renderTabs();
+    renderEditor();
+    persistSession();
+    if (toastMsg) showToast(toastMsg);
+  }
+
+  // Editor events
+  codeInput.addEventListener("input", () => {
+    const tab = getActiveTab();
+    tab.undoStack.push(tab.content);
+    if (tab.undoStack.length > 80) tab.undoStack.shift();
+    tab.content = codeInput.value;
+    tab.state = tab.filePath ? "file_dirty" : (tab.content.length > 0 ? "unsaved_draft" : "unsaved_empty");
+    renderTabs();
+    renderEditor();
+    persistSession();
+  });
+
+  codeInput.addEventListener("scroll", () => {
+    highlightLayer.scrollTop = codeInput.scrollTop;
+    highlightLayer.scrollLeft = codeInput.scrollLeft;
+    gutter.scrollTop = codeInput.scrollTop;
+  });
+
+  ["click", "keyup"].forEach(ev => {
+    codeInput.addEventListener(ev, () => {
+      renderEditor();
+    });
+  });
+
+  // Drag & Drop local files (REQ-004 / AC-003)
+  macWindow.addEventListener("dragover", e => {
+    e.preventDefault();
+    macWindow.classList.add("drag-over");
+  });
+  macWindow.addEventListener("dragleave", e => {
+    if (!macWindow.contains(e.relatedTarget)) macWindow.classList.remove("drag-over");
+  });
+  macWindow.addEventListener("drop", e => {
+    e.preventDefault();
+    macWindow.classList.remove("drag-over");
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      Array.from(e.dataTransfer.files).forEach(openExternalFileObj);
+    }
+  });
+
+  // Find & Replace (PAGE-002)
+  function openFind(focusReplace = false) {
+    state.findOpen = true;
+    findOverlay.classList.add("open");
+    const sel = codeInput.value.slice(codeInput.selectionStart, codeInput.selectionEnd);
+    if (sel && !sel.includes("\n")) findInput.value = sel;
+    renderEditor();
+    (focusReplace ? replaceInput : findInput).focus();
+    (focusReplace ? replaceInput : findInput).select();
+  }
+  function closeFind() {
+    state.findOpen = false;
+    findOverlay.classList.remove("open");
+    renderEditor();
+    codeInput.focus();
+  }
+  function jumpToHit(idx) {
+    if (!state.hits.length) return;
+    state.currentHitIdx = (idx + state.hits.length) % state.hits.length;
+    const hit = state.hits[state.currentHitIdx];
+    codeInput.focus();
+    codeInput.setSelectionRange(hit.start, hit.end);
+    const lineIdx = codeInput.value.slice(0, hit.start).split("\n").length - 1;
+    codeInput.scrollTop = Math.max(0, lineIdx * 21 - 80);
+    renderEditor();
+  }
+
+  findInput.addEventListener("input", () => {
+    state.currentHitIdx = 0;
+    renderEditor();
+  });
+  document.getElementById("btnFindOpen").addEventListener("click", () => openFind(false));
+  document.getElementById("btnCloseFind").addEventListener("click", closeFind);
+  document.getElementById("btnPrevHit").addEventListener("click", () => jumpToHit(state.currentHitIdx - 1));
+  document.getElementById("btnNextHit").addEventListener("click", () => jumpToHit(state.currentHitIdx + 1));
+
+  [["togCase", "findCase"], ["togWord", "findWord"], ["togRegex", "findRegex"]].forEach(([id, key]) => {
+    document.getElementById(id).addEventListener("click", e => {
+      state[key] = !state[key];
+      e.currentTarget.classList.toggle("on", state[key]);
+      renderEditor();
+    });
+  });
+
+  document.getElementById("btnReplaceOne").addEventListener("click", () => {
+    if (!state.hits.length || state.currentHitIdx < 0) return;
+    const tab = getActiveTab();
+    const hit = state.hits[state.currentHitIdx];
+    const next = tab.content.slice(0, hit.start) + replaceInput.value + tab.content.slice(hit.end);
+    applyContentMutation(next, "已替换 1 处（Cmd+Z 可撤销）");
+  });
+
+  document.getElementById("btnReplaceAll").addEventListener("click", () => {
+    const q = findInput.value;
+    if (!q) return;
+    let regex;
+    try { regex = buildSearchRegex(q); } catch { return; }
+    const tab = getActiveTab();
+    const count = state.hits.length;
+    if (!count) return;
+    const next = tab.content.replace(regex, replaceInput.value);
+    applyContentMutation(next, `已全部替换 ${count} 处（Cmd+Z 可撤销）`);
+  });
+
+  // Cross-Tab Search (REQ-007 / AC-005)
+  function runCrossTabSearch() {
+    const q = findInput.value;
+    if (!q) {
+      openFind(false);
+      showToast("请先输入要跨标签查找的关键词");
+      return;
+    }
+    let regex;
+    try { regex = buildSearchRegex(q); } catch { return; }
+    resultsBody.innerHTML = "";
+    let totalMatches = 0;
+    let matchedTabs = 0;
+
+    state.tabs.forEach(tab => {
+      const lines = tab.content.split("\n");
+      const tabMatches = [];
+      lines.forEach((ln, idx) => {
+        regex.lastIndex = 0;
+        if (regex.test(ln)) {
+          tabMatches.push({ ln: idx + 1, text: ln });
+          totalMatches++;
+        }
+      });
+      if (tabMatches.length) {
+        matchedTabs++;
+        const grp = document.createElement("div");
+        grp.className = "result-group-title";
+        grp.textContent = `${tab.title}（${tabMatches.length} 处）`;
+        resultsBody.appendChild(grp);
+        tabMatches.forEach(item => {
+          const row = document.createElement("div");
+          row.className = "result-item";
+          row.innerHTML = `<span class="result-ln">${item.ln}</span><span>${escapeHtml(item.text)}</span>`;
+          row.addEventListener("click", () => {
+            switchTab(tab.id);
+            const linesArr = tab.content.split("\n");
+            let offset = 0;
+            for (let i = 0; i < item.ln - 1; i++) offset += linesArr[i].length + 1;
+            codeInput.focus();
+            codeInput.setSelectionRange(offset, offset + linesArr[item.ln - 1].length);
+            codeInput.scrollTop = Math.max(0, (item.ln - 1) * 21 - 80);
+            renderEditor();
+          });
+          resultsBody.appendChild(row);
+        });
+      }
+    });
+
+    resultsSummary.textContent = `跨标签查找 “${q}”：共在 ${matchedTabs} 个标签页命中 ${totalMatches} 行`;
+    resultsDrawer.classList.add("open");
+  }
+  document.getElementById("btnFindAllTabs").addEventListener("click", runCrossTabSearch);
+  document.getElementById("btnCloseResults").addEventListener("click", () => resultsDrawer.classList.remove("open"));
+
+  // Popovers helper
+  function closeAllPopovers() {
+    document.querySelectorAll(".popover.open").forEach(p => p.classList.remove("open"));
+  }
+  function bindPopover(btnId, popId) {
+    document.getElementById(btnId).addEventListener("click", e => {
+      e.stopPropagation();
+      const pop = document.getElementById(popId);
+      const wasOpen = pop.classList.contains("open");
+      closeAllPopovers();
+      if (!wasOpen) pop.classList.add("open");
+    });
+  }
+  bindPopover("btnLineMenu", "popLine");
+  bindPopover("btnFileMenu", "popFile");
+  bindPopover("btnLangPick", "popLang");
+  bindPopover("btnEncPick", "popEnc");
+  document.addEventListener("click", closeAllPopovers);
+
+  // Line Operations (REQ-009 / AC-007)
+  document.querySelectorAll("[data-line-op]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const tab = getActiveTab();
+      let lines = tab.content.split("\n");
+      const op = btn.dataset.lineOp;
+      if (op === "dedupe") {
+        lines = Array.from(new Set(lines));
+        applyContentMutation(lines.join("\n"), "已去除重复行（Cmd+Z 可撤销）");
+      } else if (op === "rmEmpty") {
+        lines = lines.filter(l => l.trim() !== "");
+        applyContentMutation(lines.join("\n"), "已删除空行（Cmd+Z 可撤销）");
+      } else if (op === "sortAsc") {
+        lines.sort((a, b) => a.localeCompare(b, "zh-CN"));
+        applyContentMutation(lines.join("\n"), "已按升序排列（Cmd+Z 可撤销）");
+      } else if (op === "sortDesc") {
+        lines.sort((a, b) => b.localeCompare(a, "zh-CN"));
+        applyContentMutation(lines.join("\n"), "已按降序排列（Cmd+Z 可撤销）");
+      }
+      closeAllPopovers();
+    });
+  });
+
+  // Language, EOL, Encoding (REQ-005, REQ-008 / AC-006)
+  document.querySelectorAll("[data-lang]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const tab = getActiveTab();
+      tab.language = btn.dataset.lang;
+      renderEditor();
+      persistSession();
+      closeAllPopovers();
+    });
+  });
+
+  btnEolPick.addEventListener("click", () => {
+    const tab = getActiveTab();
+    tab.eol = tab.eol === "LF" ? "CRLF" : "LF";
+    renderEditor();
+    persistSession();
+    showToast(`换行符已切换为 ${tab.eol}`);
+  });
+
+  document.querySelectorAll("[data-enc]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const tab = getActiveTab();
+      const targetEnc = btn.dataset.enc;
+      tab.encoding = targetEnc;
+      if (tab.isGbkDemo) {
+        tab.content = targetEnc.includes("GBK") ? GBK_DECODED : GBK_GARBLED;
+      }
+      renderEditor();
+      persistSession();
+      showToast(`已切换编码为 ${targetEnc}`);
+      closeAllPopovers();
+    });
+  });
+
+  // File Menu & Buttons
+  document.getElementById("btnNewTab").addEventListener("click", createNewTab);
+  document.getElementById("actNew").addEventListener("click", () => { createNewTab(); closeAllPopovers(); });
+  document.getElementById("actSave").addEventListener("click", () => { saveActiveTab(); closeAllPopovers(); });
+  document.getElementById("actOpenLocal").addEventListener("click", () => {
+    closeAllPopovers();
+    document.getElementById("hiddenFileInput").click();
+  });
+  document.getElementById("hiddenFileInput").addEventListener("change", e => {
+    if (e.target.files && e.target.files[0]) openExternalFileObj(e.target.files[0]);
+    e.target.value = "";
+  });
+  document.getElementById("actResetDemo").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEY);
+    loadSession();
+    renderTabs();
+    renderEditor();
+    showToast("已重置演示标签页");
+    closeAllPopovers();
+  });
+  document.getElementById("btnCloseBanner").addEventListener("click", () => {
+    document.getElementById("editorBanner").classList.remove("show");
+  });
+
+  // PAGE-003 Sheet Buttons
+  document.getElementById("btnSheetCancel").addEventListener("click", () => {
+    sheetClose.classList.remove("open");
+    state.pendingCloseId = null;
+  });
+  document.getElementById("btnSheetDiscard").addEventListener("click", () => {
+    const id = state.pendingCloseId;
+    sheetClose.classList.remove("open");
+    state.pendingCloseId = null;
+    actuallyCloseTab(id);
+    showToast("已丢弃未保存草稿并清理快照");
+  });
+  document.getElementById("btnSheetSave").addEventListener("click", () => {
+    const id = state.pendingCloseId;
+    sheetClose.classList.remove("open");
+    state.pendingCloseId = null;
+    switchTab(id);
+    if (saveActiveTab()) actuallyCloseTab(id);
+  });
+
+  // PAGE-004 External Conflict Simulation (AC-008)
+  document.getElementById("btnSimExt").addEventListener("click", () => {
+    const tab = getActiveTab();
+    if (!tab.filePath) {
+      showToast("请先切到一个已关联磁盘文件的标签页（如 gateway.log）再测试外部修改");
+      return;
+    }
+    document.getElementById("sheetExtTitle").textContent = `“${tab.title}”已在外部被修改`;
+    sheetExternal.classList.add("open");
+  });
+  document.getElementById("btnExtKeep").addEventListener("click", () => {
+    const tab = getActiveTab();
+    tab.state = "file_dirty";
+    sheetExternal.classList.remove("open");
+    renderTabs();
+    showToast("已保留当前编辑器内容（标记为未保存）");
+  });
+  document.getElementById("btnExtReload").addEventListener("click", () => {
+    const tab = getActiveTab();
+    const stamp = new Date().toLocaleTimeString("zh-CN", { hour12: false });
+    tab.content += `\n${stamp} INFO  [external] 外部进程写入的新日志行（已重新加载）`;
+    tab.state = "file_clean";
+    sheetExternal.classList.remove("open");
+    renderTabs();
+    renderEditor();
+    persistSession(true);
+    showToast("已重新加载磁盘最新版本");
+  });
+
+  // Simulate Cmd+Q Silent Quit & Restart (AC-001)
+  function simulateQuitAndRestart() {
+    persistSession(true);
+    macWindow.classList.add("restarting");
+    setTimeout(() => {
+      loadSession();
+      renderTabs();
+      renderEditor();
+      macWindow.classList.remove("restarting");
+      showToast("模拟 Cmd+Q 静默退出并重启完成：零弹窗，全部标签快照已恢复");
+    }, 360);
+  }
+  document.getElementById("btnSimQuit").addEventListener("click", simulateQuitAndRestart);
+
+  // Theme Toggle (AC-009)
+  document.getElementById("btnTheme").addEventListener("click", () => {
+    const cur = document.documentElement.getAttribute("data-theme");
+    const next = cur === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    showToast(`已切换为${next === "dark" ? "深色" : "浅色"}模式`);
+  });
+
+  // Spec Drawer Toggle
+  const specDrawer = document.getElementById("specDrawer");
+  document.getElementById("btnSpecDrawer").addEventListener("click", () => specDrawer.classList.toggle("open"));
+  document.getElementById("btnCloseSpec").addEventListener("click", () => specDrawer.classList.remove("open"));
+
+  // Global Keyboard Shortcuts (macOS)
+  document.addEventListener("keydown", e => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); createNewTab(); }
+    else if (mod && e.key.toLowerCase() === "w") { e.preventDefault(); requestCloseTab(state.activeId); }
+    else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveActiveTab(); }
+    else if (mod && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); openFind(false); runCrossTabSearch(); }
+    else if (mod && e.altKey && e.key.toLowerCase() === "f") { e.preventDefault(); openFind(true); }
+    else if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); openFind(false); }
+    else if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      const tab = getActiveTab();
+      if (tab.undoStack.length > 0 && document.activeElement !== findInput && document.activeElement !== replaceInput) {
+        e.preventDefault();
+        tab.content = tab.undoStack.pop();
+        renderTabs();
+        renderEditor();
+        persistSession();
+        showToast("已撤销上一步操作");
+      }
+    } else if (e.key === "Escape") {
+      if (sheetClose.classList.contains("open")) { sheetClose.classList.remove("open"); }
+      else if (sheetExternal.classList.contains("open")) { sheetExternal.classList.remove("open"); }
+      else if (state.findOpen) { closeFind(); }
+    }
+  });
+
+  // Init
+  loadSession();
+  renderTabs();
+  renderEditor();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+{
+  "name": "notepad-windows",
+  "productName": "记事本",
+  "version": "0.6.3",
+  "description": "记事本 (Notepad) Windows 跨平台版 — Quiet Chrome × CodeMirror 6 多行编辑、Markdown 分屏预览、GBK 与右键新建 TXT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build:web": "vite build",
+    "test": "node --test tests/core.test.mjs",
+    "pack:win": "vite build && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.7.1",
+    "@codemirror/lang-javascript": "^6.2.2",
+    "@codemirror/lang-json": "^6.0.1",
+    "@codemirror/lang-markdown": "^6.3.1",
+    "@codemirror/lang-python": "^6.1.6",
+    "@codemirror/lang-sql": "^6.8.0",
+    "@codemirror/lang-xml": "^6.1.0",
+    "@codemirror/language": "^6.10.6",
+    "@codemirror/search": "^6.5.8",
+    "@codemirror/state": "^6.5.0",
+    "@codemirror/view": "^6.35.0",
+    "iconv-lite": "^0.6.3",
+    "marked": "^15.0.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "vite": "^6.0.3"
+  },
+  "build": {
+    "appId": "com.bugaixuqiu.notepad",
+    "productName": "Notepad",
+    "directories": {
+      "output": "dist-win"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "src/core.mjs",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["x64"]
+        }
+      ],
+      "signAndEditExecutable": false,
+      "artifactName": "Notepad-v${version}-win-x64.${ext}"
+    }
+  }
+}

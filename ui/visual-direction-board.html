@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-mode="light" data-blind="false">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>MacPad++ 视觉方向同屏受控对比（A / B / C）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    background: #eef1f6;
+    color: #1d1d1f;
+    -webkit-font-smoothing: antialiased;
+  }
+  [data-mode="dark"] body {
+    background: #0d0f14;
+    color: #f1f5f9;
+  }
+
+  /* Control Header */
+  .topbar {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(15, 23, 42, 0.92);
+    color: #e2e8f0;
+    backdrop-filter: blur(12px);
+    padding: 10px 20px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    font-size: 12.5px;
+  }
+  .topbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill-btn {
+    border: 1px solid rgba(255,255,255,0.16);
+    background: rgba(255,255,255,0.08);
+    color: #f8fafc;
+    border-radius: 7px;
+    padding: 5px 11px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .pill-btn:hover { background: rgba(255,255,255,0.18); }
+  .pill-btn.active { background: #007aff; border-color: #007aff; color: #fff; font-weight: 600; }
+
+  /* Grid Layout */
+  .board {
+    padding: 20px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+    max-width: 1880px;
+    margin: 0 auto;
+  }
+  .board.layout-stack {
+    grid-template-columns: 1fr;
+    max-width: 1060px;
+  }
+  @media (max-width: 1320px) {
+    .board { grid-template-columns: 1fr; max-width: 1020px; }
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .card-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0 4px;
+  }
+  .card-title { font-size: 14px; font-weight: 700; margin: 0; }
+  .card-sub { font-size: 12px; opacity: 0.72; }
+  [data-blind="true"] .non-blind { display: none; }
+  [data-blind="false"] .blind-only { display: none; }
+
+  .card-notes {
+    font-size: 12px;
+    line-height: 1.55;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.72);
+    border: 1px solid rgba(0,0,0,0.08);
+  }
+  [data-mode="dark"] .card-notes {
+    background: rgba(30, 34, 43, 0.8);
+    border-color: rgba(255,255,255,0.08);
+  }
+  [data-blind="true"] .card-notes { display: none; }
+
+  /* Shared Window Skeleton */
+  .win {
+    border-radius: var(--w-radius);
+    background: var(--w-bg);
+    border: 1px solid var(--w-border);
+    box-shadow: var(--w-shadow);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 520px;
+    position: relative;
+    color: var(--w-text);
+  }
+  .win-top {
+    height: var(--t-height);
+    background: var(--t-bg);
+    border-bottom: 1px solid var(--w-hairline);
+    display: flex;
+    align-items: center;
+    padding: 0 10px 0 12px;
+    gap: 8px;
+    user-select: none;
+  }
+  .tls { display: flex; gap: 6px; margin-right: 4px; }
+  .tl { width: 10px; height: 10px; border-radius: 50%; }
+  .tl.r { background: #ff5f57; } .tl.y { background: #febc2e; } .tl.g { background: #28c840; }
+
+  .tabs {
+    flex: 1; display: flex; align-items: var(--tab-align); gap: var(--tab-gap);
+    height: 100%; overflow: hidden;
+  }
+  .tb {
+    display: flex; align-items: center; gap: 5px;
+    font-size: 11.5px; color: var(--w-muted);
+    padding: var(--tab-pad);
+    border-radius: var(--tab-radius);
+    height: var(--tab-h);
+    white-space: nowrap;
+    position: relative;
+    border: var(--tab-border);
+  }
+  .tb.active {
+    background: var(--tab-active-bg);
+    color: var(--w-text);
+    font-weight: 600;
+    box-shadow: var(--tab-active-shadow);
+    border: var(--tab-active-border);
+    border-bottom: var(--tab-active-bb);
+  }
+  .tb-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--w-accent); }
+  .tb-plus { font-size: 14px; color: var(--w-muted); padding: 0 5px; }
+
+  .win-body {
+    flex: 1; display: flex; position: relative; min-height: 0; overflow: hidden;
+    background: var(--w-bg);
+  }
+  .gut {
+    width: 40px;
+    background: var(--g-bg);
+    border-right: 1px solid var(--w-hairline);
+    padding: 10px 8px 10px 0;
+    text-align: right;
+    font-family: "SF Mono", ui-monospace, Menlo, monospace;
+    font-size: var(--code-fs);
+    line-height: var(--code-lh);
+    color: var(--g-text);
+    flex-shrink: 0;
+  }
+  .code {
+    flex: 1;
+    padding: 10px 12px;
+    font-family: "SF Mono", ui-monospace, Menlo, monospace;
+    font-size: var(--code-fs);
+    line-height: var(--code-lh);
+    overflow: hidden;
+    white-space: pre;
+  }
+  .ln { display: block; }
+  .ln.cur { background: var(--cur-line); margin: 0 -12px; padding: 0 12px; }
+  .s-ts { color: var(--syn-com); }
+  .s-info { color: var(--syn-info); }
+  .s-warn { color: var(--syn-warn); font-weight: 600; }
+  .s-err { color: var(--syn-err); font-weight: 600; }
+  .hit { background: var(--hit-bg); border-radius: 2px; padding: 0 1px; }
+  .hit.now { background: var(--hit-now); outline: 1px solid var(--w-accent); }
+
+  /* Floating Find Bar (PAGE-002) */
+  .find {
+    position: absolute; top: 8px; right: 10px;
+    width: 288px;
+    background: var(--f-bg);
+    border: 1px solid var(--w-border);
+    border-radius: var(--f-radius);
+    box-shadow: var(--f-shadow);
+    padding: 6px 8px;
+    backdrop-filter: blur(16px);
+    display: flex; flex-direction: column; gap: 5px;
+    font-size: 11px;
+  }
+  .frow { display: flex; align-items: center; gap: 4px; }
+  .finp {
+    flex: 1; height: 22px; padding: 0 6px;
+    border-radius: var(--in-radius);
+    border: 1px solid var(--w-hairline);
+    background: var(--in-bg);
+    color: var(--w-text);
+    font-family: "SF Mono", ui-monospace, monospace;
+    font-size: 11px;
+    display: flex; align-items: center;
+  }
+  .ftog {
+    height: 20px; padding: 0 5px; border-radius: var(--in-radius);
+    border: 1px solid var(--w-hairline);
+    font-family: "SF Mono", ui-monospace, monospace; font-size: 10px;
+    color: var(--w-muted); display: flex; align-items: center;
+  }
+  .ftog.on { background: var(--w-accent-soft); border-color: var(--w-accent); color: var(--w-accent); font-weight: 700; }
+  .fbtn {
+    height: 20px; padding: 0 6px; border-radius: var(--in-radius);
+    border: 1px solid var(--w-hairline); background: var(--in-bg);
+    color: var(--w-text); font-size: 10.5px; display: flex; align-items: center;
+  }
+
+  /* Cross-Tab Results Drawer */
+  .drawer {
+    height: 108px;
+    border-top: 1px solid var(--w-hairline);
+    background: var(--g-bg);
+    display: flex; flex-direction: column;
+    font-size: 11px;
+  }
+  .drawer-h {
+    height: 24px; padding: 0 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--w-hairline);
+    color: var(--w-muted); font-weight: 600;
+  }
+  .drawer-b {
+    padding: 5px 10px;
+    font-family: "SF Mono", ui-monospace, monospace;
+    font-size: 11px; line-height: 18px;
+    color: var(--w-muted);
+    overflow: hidden;
+  }
+  .d-grp { font-family: -apple-system, sans-serif; color: var(--w-text); font-weight: 600; font-size: 11px; }
+  .d-ln { color: var(--w-accent); margin-right: 8px; }
+
+  /* Status Bar */
+  .stat {
+    height: 24px;
+    background: var(--s-bg);
+    border-top: 1px solid var(--w-hairline);
+    padding: 0 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--w-muted);
+  }
+  .stat-r { display: flex; gap: 10px; align-items: center; }
+  .stat-tag {
+    padding: 1px 5px; border-radius: var(--in-radius);
+    background: var(--stat-tag-bg);
+    color: var(--w-text);
+  }
+
+  /* ================= DIRECTION A: APPLE NATIVE PRECISION ================= */
+  .dir-a {
+    --w-radius: 12px;
+    --w-bg: #ffffff;
+    --w-border: rgba(0,0,0,0.13);
+    --w-hairline: rgba(0,0,0,0.08);
+    --w-shadow: 0 20px 50px rgba(15,23,42,0.12);
+    --w-text: #1d1d1f;
+    --w-muted: #6e6e73;
+    --w-accent: #007aff;
+    --w-accent-soft: rgba(0,122,255,0.13);
+    --t-height: 38px;
+    --t-bg: rgba(246,247,249,0.92);
+    --tab-align: center;
+    --tab-gap: 4px;
+    --tab-pad: 0 10px;
+    --tab-radius: 7px;
+    --tab-h: 26px;
+    --tab-border: 1px solid transparent;
+    --tab-active-bg: #ffffff;
+    --tab-active-shadow: 0 1px 3px rgba(0,0,0,0.09);
+    --tab-active-border: 1px solid rgba(0,0,0,0.06);
+    --tab-active-bb: 1px solid rgba(0,0,0,0.06);
+    --g-bg: #fafbfc;
+    --g-text: #a1a1aa;
+    --code-fs: 12.5px;
+    --code-lh: 20.5px;
+    --cur-line: rgba(0,122,255,0.055);
+    --f-bg: rgba(255,255,255,0.94);
+    --f-radius: 10px;
+    --f-shadow: 0 10px 28px rgba(0,0,0,0.14);
+    --in-bg: #ffffff;
+    --in-radius: 6px;
+    --s-bg: #f6f7f9;
+    --stat-tag-bg: transparent;
+    --syn-com: #7c8590; --syn-info: #0550ae; --syn-warn: #b35900; --syn-err: #cf222e;
+    --hit-bg: rgba(255,214,10,0.42); --hit-now: rgba(255,149,0,0.55);
+  }
+  [data-mode="dark"] .dir-a {
+    --w-bg: #1e1f22; --w-border: rgba(255,255,255,0.12); --w-hairline: rgba(255,255,255,0.08);
+    --w-shadow: 0 24px 60px rgba(0,0,0,0.5);
+    --w-text: #f5f5f7; --w-muted: #98989d; --w-accent: #0a84ff; --w-accent-soft: rgba(10,132,255,0.22);
+    --t-bg: #27292f; --tab-active-bg: #1e1f22; --tab-active-shadow: 0 1px 3px rgba(0,0,0,0.4);
+    --tab-active-border: 1px solid rgba(255,255,255,0.07); --tab-active-bb: 1px solid rgba(255,255,255,0.07);
+    --g-bg: #1a1b1e; --g-text: #5b5e66; --cur-line: rgba(10,132,255,0.12);
+    --f-bg: rgba(40,42,48,0.95); --in-bg: #1a1b1e; --s-bg: #27292f;
+    --syn-com: #8b949e; --syn-info: #79c0ff; --syn-warn: #f0b72f; --syn-err: #ff7b72;
+    --hit-bg: rgba(255,214,10,0.25); --hit-now: rgba(255,159,10,0.52);
+  }
+
+  /* ================= DIRECTION B: WARM PAPER STUDIO ================= */
+  .dir-b {
+    --w-radius: 14px;
+    --w-bg: #faf8f4;
+    --w-border: rgba(88,72,54,0.16);
+    --w-hairline: rgba(88,72,54,0.11);
+    --w-shadow: 0 20px 48px rgba(68,54,38,0.11);
+    --w-text: #2c2825;
+    --w-muted: #7c7267;
+    --w-accent: #b85d3b;
+    --w-accent-soft: rgba(184,93,59,0.13);
+    --t-height: 40px;
+    --t-bg: #efebe3;
+    --tab-align: flex-end;
+    --tab-gap: 2px;
+    --tab-pad: 0 12px;
+    --tab-radius: 8px 8px 0 0;
+    --tab-h: 31px;
+    --tab-border: 1px solid transparent;
+    --tab-active-bg: #faf8f4;
+    --tab-active-shadow: none;
+    --tab-active-border: 1px solid rgba(88,72,54,0.13);
+    --tab-active-bb: 1px solid #faf8f4;
+    --g-bg: #f5f2eb;
+    --g-text: #a89f94;
+    --code-fs: 13px;
+    --code-lh: 23px;
+    --cur-line: rgba(184,93,59,0.065);
+    --f-bg: rgba(250,248,244,0.96);
+    --f-radius: 11px;
+    --f-shadow: 0 10px 26px rgba(68,54,38,0.14);
+    --in-bg: #ffffff;
+    --in-radius: 6px;
+    --s-bg: #f3efe7;
+    --stat-tag-bg: rgba(88,72,54,0.06);
+    --syn-com: #8f8578; --syn-info: #2d6a7a; --syn-warn: #a6621c; --syn-err: #b53a2d;
+    --hit-bg: rgba(234,179,8,0.32); --hit-now: rgba(184,93,59,0.32);
+  }
+  [data-mode="dark"] .dir-b {
+    --w-bg: #1c1b19; --w-border: rgba(235,224,208,0.12); --w-hairline: rgba(235,224,208,0.08);
+    --w-shadow: 0 24px 60px rgba(0,0,0,0.52);
+    --w-text: #ebe6de; --w-muted: #9c9489; --w-accent: #d9825b; --w-accent-soft: rgba(217,130,91,0.2);
+    --t-bg: #252320; --tab-active-bg: #1c1b19;
+    --tab-active-border: 1px solid rgba(235,224,208,0.12); --tab-active-bb: 1px solid #1c1b19;
+    --g-bg: #181715; --g-text: #655f57; --cur-line: rgba(217,130,91,0.1);
+    --f-bg: rgba(37,35,32,0.96); --in-bg: #181715; --s-bg: #24221f;
+    --stat-tag-bg: rgba(235,224,208,0.08);
+    --syn-com: #8c8478; --syn-info: #78b3c2; --syn-warn: #e0a35a; --syn-err: #e0766c;
+    --hit-bg: rgba(224,163,90,0.24); --hit-now: rgba(217,130,91,0.44);
+  }
+
+  /* ================= DIRECTION C: PRECISION UTILITY ================= */
+  .dir-c {
+    --w-radius: 8px;
+    --w-bg: #ffffff;
+    --w-border: #cbd5e1;
+    --w-hairline: #e2e8f0;
+    --w-shadow: 0 18px 44px rgba(15,23,42,0.14);
+    --w-text: #0f172a;
+    --w-muted: #64748b;
+    --w-accent: #4f46e5;
+    --w-accent-soft: rgba(79,70,229,0.12);
+    --t-height: 34px;
+    --t-bg: #f1f5f9;
+    --tab-align: stretch;
+    --tab-gap: 0px;
+    --tab-pad: 0 11px;
+    --tab-radius: 0px;
+    --tab-h: 100%;
+    --tab-border: 0px solid transparent;
+    --tab-active-bg: #ffffff;
+    --tab-active-shadow: inset 0 2px 0 #4f46e5;
+    --tab-active-border: 0px solid transparent;
+    --tab-active-bb: 0px solid transparent;
+    --g-bg: #f8fafc;
+    --g-text: #94a3b8;
+    --code-fs: 12px;
+    --code-lh: 19px;
+    --cur-line: rgba(79,70,229,0.06);
+    --f-bg: #ffffff;
+    --f-radius: 6px;
+    --f-shadow: 0 8px 22px rgba(15,23,42,0.16);
+    --in-bg: #f8fafc;
+    --in-radius: 4px;
+    --s-bg: #f1f5f9;
+    --stat-tag-bg: #e2e8f0;
+    --syn-com: #64748b; --syn-info: #2563eb; --syn-warn: #d97706; --syn-err: #dc2626;
+    --hit-bg: rgba(250,204,21,0.45); --hit-now: rgba(79,70,229,0.28);
+  }
+  .dir-c .tb { border-right: 1px solid var(--w-hairline); }
+  [data-mode="dark"] .dir-c {
+    --w-bg: #111318; --w-border: #2a2f3a; --w-hairline: #1f242d;
+    --w-shadow: 0 24px 60px rgba(0,0,0,0.6);
+    --w-text: #e2e8f0; --w-muted: #7c8598; --w-accent: #818cf8; --w-accent-soft: rgba(129,140,248,0.2);
+    --t-bg: #171a21; --tab-active-bg: #111318; --tab-active-shadow: inset 0 2px 0 #818cf8;
+    --g-bg: #0e1015; --g-text: #4b5563; --cur-line: rgba(129,140,248,0.12);
+    --f-bg: #171a21; --in-bg: #0e1015; --s-bg: #171a21; --stat-tag-bg: #232834;
+    --syn-com: #64748b; --syn-info: #60a5fa; --syn-warn: #fbbf24; --syn-err: #f87171;
+    --hit-bg: rgba(250,204,21,0.24); --hit-now: rgba(129,140,248,0.45);
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-group">
+      <strong>MacPad++ 视觉方向受控对比板</strong>
+      <span style="opacity:.7">相同真实内容（<code>gateway.log</code> + 查找浮层 + 跨标签结果）· 仅改变视觉语法与层级策略</span>
+    </div>
+    <div class="topbar-group">
+      <button class="pill-btn active" id="btnLight">浅色模式</button>
+      <button class="pill-btn" id="btnDark">深色模式</button>
+      <button class="pill-btn" id="btnLayout">切换并排 / 纵向大图</button>
+      <button class="pill-btn" id="btnBlind">盲测模式（隐藏方向名）</button>
+      <button class="pill-btn" id="btnShuffle">随机打乱顺序</button>
+    </div>
+  </header>
+
+  <main class="board" id="board"></main>
+
+<script>
+const DIRECTIONS = [
+  {
+    key: "A",
+    cls: "dir-a",
+    name: "方向 A｜原生苹果秩序（Apple Native Precision）",
+    sub: "毛玻璃顶栏 · 浮起胶囊标签 · 系统蓝克制强调",
+    notes: "<strong>视觉语法：</strong>最贴近苹果原生 HIG（类似 Safari/CotEditor）。浮起胶囊激活标签与纯白/炭黑画布建立温和层次，90% 面积让给文本。<strong>取舍：</strong>原生归属感最强、零学习成本；但个性偏克制。"
+  },
+  {
+    key: "B",
+    cls: "dir-b",
+    name: "方向 B｜暖纸低疲劳（Warm Paper Studio）",
+    sub: "微暖米白/暖炭底 · 贴底连接标签 · 舒展行距",
+    notes: "<strong>视觉语法：</strong>以“长时间盯日志/记草稿不累眼”为最高优先级。贴底连接标签与微暖纸底形成自然阅读面，赤陶强调色温和不刺眼。<strong>取舍：</strong>护眼与质感突出；但对偏爱冷峻代码工具的用户略显柔和。"
+  },
+  {
+    key: "C",
+    cls: "dir-c",
+    name: "方向 C｜极客精密仪表（Precision Utility）",
+    sub: "0.5pt 发丝网格 · 顶边指示线紧贴标签 · 高密度紧凑排版",
+    notes: "<strong>视觉语法：</strong>类似 Linear / Raycast 的冷灰精密工具美学。紧凑行距一屏多看 15% 日志，顶部 2px 靛蓝指示线与发丝分割线让边界极其利落。<strong>取舍：</strong>专业效率锋芒最强；但视觉偏硬朗紧绷。"
+  }
+];
+
+let order = [0, 1, 2];
+
+function renderWindow(d, displayIdx) {
+  return `
+  <section class="card">
+    <div class="card-meta">
+      <h2 class="card-title">
+        <span class="non-blind">${d.name}</span>
+        <span class="blind-only">候选方案 ${displayIdx + 1}</span>
+      </h2>
+      <span class="card-sub non-blind">${d.sub}</span>
+    </div>
+    <div class="win ${d.cls}">
+      <div class="win-top">
+        <div class="tls"><span class="tl r"></span><span class="tl y"></span><span class="tl g"></span></div>
+        <div class="tabs">
+          <div class="tb"><span class="tb-dot"></span><span>new 1</span></div>
+          <div class="tb active"><span>gateway.log</span></div>
+          <div class="tb"><span>config.json</span></div>
+          <div class="tb"><span>windows-export.txt</span></div>
+          <span class="tb-plus">+</span>
+        </div>
+      </div>
+      <div class="win-body">
+        <div class="gut">1<br>2<br>3<br>4<br>5<br>6<br>7<br>8</div>
+        <div class="code"><span class="ln"><span class="s-ts">10:12:01.124</span> <span class="s-info">INFO</span>  [gateway] Server started on :8080</span><span class="ln"><span class="s-ts">10:12:04.510</span> <span class="s-info">INFO</span>  [auth] Token verified user_1001</span><span class="ln"><span class="s-ts">10:12:08.902</span> <span class="hit"><span class="s-warn">WARN</span></span>  [proxy] Latency 842ms &gt; 500ms</span><span class="ln cur"><span class="s-ts">10:12:11.003</span> <span class="hit now"><span class="s-err">ERROR</span></span> [db] Connection pool exhausted (50)</span><span class="ln"><span class="s-ts">10:12:11.419</span> <span class="hit"><span class="s-err">ERROR</span></span> [gateway] 503 /api/v1/orders</span><span class="ln"><span class="s-ts">10:12:15.200</span> <span class="s-info">INFO</span>  [db] Pool recovered, active=12</span><span class="ln"><span class="s-ts">10:12:19.040</span> <span class="s-info">INFO</span>  [health] Readyz OK (2ms)</span><span class="ln"></span></div>
+
+        <div class="find">
+          <div class="frow">
+            <div class="finp">ERROR|WARN</div>
+            <span class="ftog">Aa</span>
+            <span class="ftog on">.*</span>
+            <span style="color:var(--w-muted);font-variant-numeric:tabular-nums">2/3</span>
+          </div>
+          <div class="frow">
+            <div class="finp" style="color:var(--w-muted)">替换为…</div>
+            <span class="fbtn">替换</span>
+            <span class="fbtn">全替</span>
+            <span class="fbtn" style="color:var(--w-accent);border-color:var(--w-accent)">跨标签</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer">
+        <div class="drawer-h"><span>跨标签查找 “ERROR|WARN” · 1 个标签命中 3 行</span><span>×</span></div>
+        <div class="drawer-b">
+          <div class="d-grp">gateway.log（3 处）</div>
+          <div><span class="d-ln">3</span>10:12:08.902 WARN  [proxy] Latency 842ms &gt; 500ms</div>
+          <div style="color:var(--w-text)"><span class="d-ln">4</span>10:12:11.003 ERROR [db] Connection pool exhausted (50)</div>
+          <div><span class="d-ln">5</span>10:12:11.419 ERROR [gateway] 503 /api/v1/orders</div>
+        </div>
+      </div>
+
+      <div class="stat">
+        <div>Ln 4, Col 14 · 8 行 · ● 快照已保存</div>
+        <div class="stat-r">
+          <span class="stat-tag">Log</span>
+          <span>LF</span>
+          <span class="stat-tag">UTF-8</span>
+        </div>
+      </div>
+    </div>
+    <div class="card-notes">${d.notes}</div>
+  </section>`;
+}
+
+function renderBoard() {
+  const board = document.getElementById("board");
+  board.innerHTML = order.map((idx, pos) => renderWindow(DIRECTIONS[idx], pos)).join("");
+}
+
+document.getElementById("btnLight").onclick = () => {
+  document.documentElement.setAttribute("data-mode", "light");
+  document.getElementById("btnLight").classList.add("active");
+  document.getElementById("btnDark").classList.remove("active");
+};
+document.getElementById("btnDark").onclick = () => {
+  document.documentElement.setAttribute("data-mode", "dark");
+  document.getElementById("btnDark").classList.add("active");
+  document.getElementById("btnLight").classList.remove("active");
+};
+document.getElementById("btnLayout").onclick = (e) => {
+  document.getElementById("board").classList.toggle("layout-stack");
+  e.currentTarget.classList.toggle("active");
+};
+document.getElementById("btnBlind").onclick = (e) => {
+  const cur = document.documentElement.getAttribute("data-blind") === "true";
+  document.documentElement.setAttribute("data-blind", String(!cur));
+  e.currentTarget.classList.toggle("active", !cur);
+};
+document.getElementById("btnShuffle").onclick = () => {
+  order = order.sort(() => Math.random() - 0.5);
+  renderBoard();
+};
+
+renderBoard();
+</script>
+</body>
+</html>

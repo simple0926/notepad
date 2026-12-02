@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>记事本</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-root">
+    <header class="tab-bar">
+      <div id="tabs-container" class="tabs-scroll"></div>
+      <button id="btn-new-tab" class="icon-btn" title="新建标签页 (Ctrl+N)">+</button>
+      <div id="md-switcher" class="md-switcher hidden" title="Markdown 视图模式">
+        <button data-md-mode="edit" class="md-btn active" title="纯编辑模式">✎</button>
+        <button data-md-mode="split" class="md-btn" title="分屏：左编辑 + 右实时预览 (Ctrl+Shift+M)">◫</button>
+        <button data-md-mode="preview" class="md-btn" title="纯阅读预览模式">◉</button>
+      </div>
+    </header>
+
+    <div id="filter-bar" class="filter-bar hidden">
+      <input id="filter-input" type="text" placeholder="实时日志过滤（输入关键词，支持正则与反选）…" />
+      <label><input id="filter-regex" type="checkbox" /> 正则</label>
+      <label><input id="filter-invert" type="checkbox" /> 反选</label>
+      <span id="filter-count" class="filter-count">0 行</span>
+      <button id="filter-extract" class="small-btn">提取到新标签</button>
+      <button id="filter-close" class="small-btn">关闭</button>
+    </div>
+
+    <main id="workspace" class="workspace">
+      <div id="editor-pane" class="editor-pane"></div>
+      <div id="preview-pane" class="preview-pane hidden"></div>
+      <div id="filter-pane" class="filter-pane hidden"></div>
+    </main>
+
+    <footer class="status-bar">
+      <div class="status-left">
+        <span id="status-cursor">Ln 1, Col 1</span>
+        <span class="sep">·</span>
+        <span id="status-counts">1 行 · 0 字符</span>
+        <span class="sep">·</span>
+        <span id="status-hint">Alt+拖动：多行矩形列选</span>
+      </div>
+      <div class="status-right">
+        <select id="select-lang" class="status-select" title="语法高亮">
+          <option value="plaintext">Plain Text</option>
+          <option value="markdown">Markdown</option>
+          <option value="json">JSON</option>
+          <option value="javascript">JavaScript</option>
+          <option value="python">Python</option>
+          <option value="sql">SQL</option>
+          <option value="xml">XML / HTML</option>
+          <option value="log">Log</option>
+        </select>
+        <button id="btn-eol" class="status-btn" title="切换换行符">LF</button>
+        <select id="select-encoding" class="status-select" title="文件编码">
+          <option value="utf-8">UTF-8</option>
+          <option value="gb18030">GB18030 (GBK)</option>
+        </select>
+      </div>
+    </footer>
+
+    <div id="palette-backdrop" class="modal-backdrop hidden">
+      <div class="palette-box">
+        <input id="palette-input" type="text" placeholder="输入命令关键词（如 JSON、去重、右键、Markdown）…" />
+        <div id="palette-list" class="palette-list"></div>
+      </div>
+    </div>
+
+    <div id="column-backdrop" class="modal-backdrop hidden">
+      <div class="column-box">
+        <h3>列编辑器（前缀 / 后缀 / 编号）</h3>
+        <div class="col-row">
+          <label>模式</label>
+          <select id="col-mode">
+            <option value="prefix">每行添加前缀</option>
+            <option value="suffix">每行添加后缀</option>
+            <option value="number">每行添加自增编号</option>
+          </select>
+        </div>
+        <div class="col-row">
+          <label>文本 / 分隔符</label>
+          <input id="col-value" type="text" value="- " />
+        </div>
+        <div class="col-actions">
+          <button id="col-cancel" class="small-btn">取消</button>
+          <button id="col-apply" class="small-btn primary">应用到全部行</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./src/renderer.mjs"></script>
+</body>
+</html>
